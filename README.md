@@ -1,6 +1,6 @@
 # Are we there yet?
 
-Pick a start point and a time, and see how far you could drive. A small Cloudflare Worker with no build step, API keys or database.
+Pick a start point in Australia and a time, and see how far you could drive. The calculation runs in the browser, so there's no routing service and no time cap. It's a small Cloudflare Worker with no build step, API keys or database.
 
 ## Deploy from GitHub
 
@@ -24,14 +24,32 @@ Run the tests with `npm test`.
 
 | File | Job |
 | --- | --- |
-| `public/` | The page: a Leaflet map, search box and time slider |
-| `src/index.js` | `/api/reach` and `/api/search`: checks input, calls the map services, caches results |
-| `wrangler.jsonc` | Cloudflare settings |
+| `public/index.html`, `app.js`, `style.css` | The page: a Leaflet map, search box and time slider |
+| `public/reach.js` | The calculation: unpack the roads, find the quickest times (Dijkstra's algorithm), draw the outline |
+| `public/reach-worker.js` | Runs `reach.js` on a background thread so the map stays smooth |
+| `public/roads.bin` | Every public road in Australia as a 6.5 MB drive-time graph |
+| `src/index.js` | `/api/search`: address lookup, with caching |
+| `tools/build_roads.py` | Rebuilds `roads.bin` from the latest map data |
 
 The shaded area is an *isochrone*: everywhere reachable within the same time.
 
+## Updating the roads
+
+```bash
+pip install pyarrow numpy scipy
+```
+
+```bash
+python tools/build_roads.py
+```
+
+Then run `npm test` and commit the new `roads.bin`. To cover another country, change the box of coordinates near the top of the script, and `countrycodes` in `src/index.js`. Cloudflare's limit is 25 MiB per file.
+
 ## Limits
 
-- **60 minutes maximum**, set by the public routing server.
-- **No live traffic.** Times come from typical road speeds.
-- **Light use only.** It relies on free community servers: [Valhalla by FOSSGIS](https://github.com/valhalla/valhalla) for routing, plus OpenStreetMap's [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) for search and its [map tiles](https://operations.osmfoundation.org/policies/tiles/). For a busy site, switch to a paid or self-hosted service by changing the URLs at the top of `src/index.js` and in `public/app.js`.
+- **Estimates only.** Times come from speed limits and road types, without traffic, breaks or turn restrictions. Against the Valhalla routing engine, in five towns not used for tuning, they were out by 11% on average.
+- **No ferries**, so islands without a bridge aren't reachable.
+- **The longest slider option is 24 hours.** Add more to `TIMES` in `public/app.js`.
+- **Search and map images still use free OpenStreetMap servers**, which are for light use only: see the [search](https://operations.osmfoundation.org/policies/nominatim/) and [tile](https://operations.osmfoundation.org/policies/tiles/) policies.
+
+Road data © OpenStreetMap contributors, via [Overture Maps](https://overturemaps.org/), under the [ODbL](https://opendatacommons.org/licenses/odbl/). `roads.bin` is derived from it and carries the same licence.

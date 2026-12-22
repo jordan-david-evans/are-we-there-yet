@@ -25,11 +25,11 @@
     <ul id="results" hidden></ul>
     <button id="locate" type="button" class="link">Use my location</button>
 
-    <label for="minutes">Driving for <output id="minutes-label" for="minutes">30 min</output></label>
-    <input id="minutes" type="range" min="5" max="60" step="5" value="30">
+    <label for="time">Driving for <output id="minutes-label" for="time">30 min</output></label>
+    <input id="time" type="range" min="0" step="1">
 
     <p id="status" role="status">Search, or click the map to set a start point.</p>
-    <p class="note">Estimate from typical road speeds. Doesn't include live traffic.</p>
+    <p class="note">Australia only. Estimate from speed limits, without traffic, breaks or ferries.</p>
   </section>
 
   <script src="/vendor/leaflet.js"></script>

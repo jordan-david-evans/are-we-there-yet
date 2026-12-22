@@ -5,20 +5,34 @@ L.control.zoom({ position: "topright" }).addTo(map);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution:
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routing by <a href="https://valhalla.github.io/valhalla/">Valhalla</a>',
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://overturemaps.org/">Overture Maps</a>',
 }).addTo(map);
 
 let marker; // where we start
 let area; // the shaded polygon
-let pending; // AbortController for the request in flight
+let latest = 0; // id of the newest calculation asked for
+let roadsReady = false;
+
+const calculator = new Worker("/reach-worker.js", { type: "module" });
+
+// Fine steps for short drives, coarse for long ones. Add more here if you like: nothing else caps it.
+const TIMES = [5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 120, 150, 180, 240, 300, 360, 480, 600, 720, 960, 1200, 1440];
+const slider = $("time");
+slider.max = TIMES.length - 1;
+slider.value = TIMES.indexOf(30);
+const minutes = () => TIMES[slider.value];
+const showTime = () => {
+  $("minutes-label").textContent = format(minutes());
+  slider.setAttribute("aria-valuetext", format(minutes()));
+};
 
 function setStatus(text, isError = false) {
   $("status").textContent = text;
   $("status").classList.toggle("error", isError);
 }
 
-async function api(path, params, signal) {
-  const res = await fetch(`${path}?${new URLSearchParams(params)}`, { signal });
+async function api(path, params) {
+  const res = await fetch(`${path}?${new URLSearchParams(params)}`);
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
   return data;
@@ -35,34 +49,29 @@ function setStart(latlng) {
   draw();
 }
 
-async function draw() {
+function draw() {
   if (!marker) return;
-  // Cancel the older request, so a slow old answer can't overwrite a newer one.
-  pending?.abort();
-  const { signal } = (pending = new AbortController());
-
-  area?.remove();
-  setStatus("Working it out…");
   const { lat, lng } = marker.getLatLng().wrap();
-  const minutes = $("minutes").value;
-
-  try {
-    const geojson = await api("/api/reach", { lat, lon: lng, minutes }, signal);
-    const km = furthestKm(geojson, lat, lng);
-    // Off-road points (the ocean, say) come back as a tiny square rather than an error.
-    if (km < 0.5) throw new Error("No drivable road near that point. Try somewhere else.");
-
-    area = L.geoJSON(geojson, {
-      style: { color: "#0b63c5", weight: 2, fillOpacity: 0.22 },
-      filter: (f) => f.geometry.type.endsWith("Polygon"),
-      interactive: false, // let clicks inside the area reach the map
-    }).addTo(map);
-    fit(area.getBounds());
-    setStatus(`In ${format(minutes)} you could get up to ${Math.round(km)} km away, in a straight line.`);
-  } catch (err) {
-    if (err.name !== "AbortError") setStatus(err.message, true);
-  }
+  area?.remove();
+  setStatus(roadsReady ? "Working it out…" : "Loading Australia's roads (6.5 MB, first time only)…");
+  calculator.postMessage({ id: ++latest, lat, lon: lng, minutes: minutes() });
 }
+
+calculator.onmessage = ({ data }) => {
+  if (!data.error) roadsReady = true;
+  if (data.id !== latest) return; // an old answer: the start or time has changed since
+  if (data.error) return setStatus(data.error, true);
+  if (!data.rings?.length) return setStatus("No road near that point. Try somewhere else in Australia.", true);
+
+  // One polygon from many rings: where a ring sits inside another, it's drawn as a hole.
+  area = L.polygon(data.rings, {
+    color: "#0b63c5", weight: 2, fillOpacity: 0.22,
+    interactive: false, // let clicks inside the area reach the map
+  }).addTo(map);
+  fit(area.getBounds());
+  setStatus(`In ${format(minutes())} you could get up to ${Math.round(data.furthestKm)} km away, in a straight line.`);
+};
+calculator.onerror = () => setStatus("Your browser can't run the calculator. Try updating it.", true);
 
 // Zoom to the area without hiding it behind the panel.
 function fit(bounds) {
@@ -74,16 +83,6 @@ function fit(bounds) {
   });
 }
 
-function furthestKm(geojson, lat, lng) {
-  let max = 0;
-  const walk = (c) => {
-    if (typeof c[0] === "number") max = Math.max(max, map.distance([lat, lng], [c[1], c[0]]));
-    else c.forEach(walk);
-  };
-  geojson.features.forEach((f) => walk(f.geometry.coordinates));
-  return max / 1000;
-}
-
 function format(minutes) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -92,10 +91,10 @@ function format(minutes) {
 
 map.on("click", (e) => setStart(e.latlng));
 
-// "input" fires on every pixel of a drag, "change" once on release: only the latter hits the API.
-$("minutes").addEventListener("input", (e) => ($("minutes-label").textContent = format(e.target.value)));
-$("minutes").addEventListener("change", draw);
-$("minutes-label").textContent = format($("minutes").value); // browsers can restore the slider on reload
+// "input" fires on every pixel of a drag, "change" once on release: only the latter recalculates.
+slider.addEventListener("input", showTime);
+slider.addEventListener("change", draw);
+showTime();
 
 $("search").addEventListener("submit", async (e) => {
   e.preventDefault();
