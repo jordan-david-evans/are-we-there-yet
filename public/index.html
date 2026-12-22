@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Are we there yet?</title>
+  <meta name="description" content="See how far you can drive in a given time.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚗</text></svg>">
+  <link rel="stylesheet" href="/vendor/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main id="map" aria-label="Map"></main>
+
+  <section id="panel">
+    <h1>Are we there yet?</h1>
+
+    <form id="search">
+      <label for="q">Starting from</label>
+      <div class="row">
+        <input id="q" type="search" placeholder="Address, suburb or town" minlength="3" maxlength="200" required autocomplete="off">
+        <button>Search</button>
+      </div>
+    </form>
+    <ul id="results" hidden></ul>
+    <button id="locate" type="button" class="link">Use my location</button>
+
+    <label for="minutes">Driving for <output id="minutes-label" for="minutes">30 min</output></label>
+    <input id="minutes" type="range" min="5" max="60" step="5" value="30">
+
+    <p id="status" role="status">Search, or click the map to set a start point.</p>
+    <p class="note">Estimate from typical road speeds. Doesn't include live traffic.</p>
+  </section>
+
+  <script src="/vendor/leaflet.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
