@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must match the Worker's name in the Cloudflare dashboard, or Git builds fail.
+  "name": "are-we-there-yet",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // Files in public/ are served directly; anything else (i.e. /api/*) runs the Worker.
+  "assets": { "directory": "./public" },
+  "observability": { "enabled": true }
+}
