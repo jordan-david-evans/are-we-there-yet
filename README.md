@@ -33,6 +33,14 @@ Run the tests with `npm test`.
 
 The shaded area is an *isochrone*: everywhere reachable within the same time.
 
+## Rest breaks
+
+On by default: 15 minutes after every 2 hours of driving. Change or switch them off in the panel, and the browser remembers. Breaks are taken out of the trip time before the calculation (`planBreaks()` in `public/reach.js`), so an 8 hour trip becomes 7 hr 15 min of driving.
+
+## Chance of making it
+
+The shading runs from very likely (dark) to unlikely (pale). A place's chance is the odds that the real drive fits in the time you have after breaks. It assumes real drives typically take 5% longer than the estimate and vary by about 16% (one standard deviation). Of that variation, 12% was measured against the Valhalla routing engine and the rest is an assumed allowance for daily delays, so **treat it as a rough guide, not a forecast**. It doesn't know the time of day. Adjust `TYPICAL` and `VARIATION` in `public/reach.js`.
+
 ## Updating the roads
 
 ```bash
@@ -47,7 +55,7 @@ Then run `npm test` and commit the new `roads.bin`. To cover another country, ch
 
 ## Limits
 
-- **Estimates only.** Times come from speed limits and road types, without traffic, breaks or turn restrictions. Against the Valhalla routing engine, in five towns not used for tuning, they were out by 11% on average.
+- **Estimates only.** Times come from speed limits and road types, without traffic or turn restrictions. Against the Valhalla routing engine, in five towns not used for tuning, they were out by 11% on average.
 - **No ferries**, so islands without a bridge aren't reachable.
 - **The longest slider option is 24 hours.** Add more to `TIMES` in `public/app.js`.
 - **Search and map images still use free OpenStreetMap servers**, which are for light use only: see the [search](https://operations.osmfoundation.org/policies/nominatim/) and [tile](https://operations.osmfoundation.org/policies/tiles/) policies.

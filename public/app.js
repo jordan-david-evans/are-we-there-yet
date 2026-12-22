@@ -8,8 +8,17 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://overturemaps.org/">Overture Maps</a>',
 }).addTo(map);
 
+// The bands are solid colours in their own layer, and the layer is see-through. Making each band
+// see-through instead would add up where they overlap.
+map.createPane("reach").style.cssText = "z-index: 390; opacity: .62";
+
+// Dark for likely, pale for unlikely. The legend in style.css uses the same two ends.
+const LIKELY = [59, 15, 112], UNLIKELY = [226, 208, 245];
+const shade = (chance) =>
+  `rgb(${LIKELY.map((c, i) => Math.round(UNLIKELY[i] + ((c - UNLIKELY[i]) * (chance - 5)) / 90))})`;
+
 let marker; // where we start
-let area; // the shaded polygon
+let area; // the shaded bands
 let latest = 0; // id of the newest calculation asked for
 let roadsReady = false;
 
@@ -25,6 +34,28 @@ const showTime = () => {
   $("minutes-label").textContent = format(minutes());
   slider.setAttribute("aria-valuetext", format(minutes()));
 };
+
+// null when breaks are switched off
+function breaks() {
+  const on = $("breaks-on").checked;
+  $("break-length").disabled = $("break-every").disabled = !on;
+  return on ? { length: Number($("break-length").value), every: Number($("break-every").value) } : null;
+}
+
+// Remember the break settings for next time. Storage can be blocked, so it's never relied on.
+const BREAK_FIELDS = ["breaks-on", "break-length", "break-every"];
+function saveBreaks() {
+  try { localStorage.setItem("breaks", JSON.stringify({ on: $("breaks-on").checked, ...breaks() })); } catch {}
+}
+function restoreBreaks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("breaks"));
+    if (!saved) return;
+    $("breaks-on").checked = saved.on;
+    if (saved.length) $("break-length").value = saved.length;
+    if (saved.every) $("break-every").value = saved.every;
+  } catch {}
+}
 
 function setStatus(text, isError = false) {
   $("status").textContent = text;
@@ -54,22 +85,33 @@ function draw() {
   const { lat, lng } = marker.getLatLng().wrap();
   area?.remove();
   setStatus(roadsReady ? "Working it out…" : "Loading Australia's roads (6.5 MB, first time only)…");
-  calculator.postMessage({ id: ++latest, lat, lon: lng, minutes: minutes() });
+  calculator.postMessage({ id: ++latest, lat, lon: lng, minutes: minutes(), breaks: breaks() });
 }
 
 calculator.onmessage = ({ data }) => {
   if (!data.error) roadsReady = true;
   if (data.id !== latest) return; // an old answer: the start or time has changed since
   if (data.error) return setStatus(data.error, true);
-  if (!data.rings?.length) return setStatus("No road near that point. Try somewhere else in Australia.", true);
+  if (!data.bands) return setStatus("No road near that point. Try somewhere else in Australia.", true);
 
-  // One polygon from many rings: where a ring sits inside another, it's drawn as a hole.
-  area = L.polygon(data.rings, {
-    color: "#0b63c5", weight: 2, fillOpacity: 0.22,
-    interactive: false, // let clicks inside the area reach the map
-  }).addTo(map);
+  // Paint from the unlikely outer band inwards, so each likelier one covers the middle of the last.
+  const shapes = data.bands
+    .filter((band) => band.rings.length)
+    .map((band, i) => {
+      const above = data.bands[i - 1]?.chance;
+      // One polygon from many rings: where a ring sits inside another, it's drawn as a hole.
+      return L.polygon(band.rings, {
+        pane: "reach", stroke: false, fillOpacity: 1, fillColor: shade(band.chance),
+        bubblingMouseEvents: true, // clicks still reach the map to move the start
+      }).bindTooltip(above ? `${band.chance} to ${above}% likely` : `Over ${band.chance}% likely`, { sticky: true });
+    })
+    .reverse();
+  area = L.featureGroup(shapes).addTo(map);
   fit(area.getBounds());
-  setStatus(`In ${format(minutes())} you could get up to ${Math.round(data.furthestKm)} km away, in a straight line.`);
+
+  const km = (chance) => Math.round(data.bands.find((b) => b.chance === chance).furthestKm);
+  const stops = data.stops ? ` Allows for ${data.stops} ${data.stops === 1 ? "break" : "breaks"}.` : "";
+  setStatus(`In ${format(minutes())} you'd very likely make it up to ${km(90)} km away, and have a 50/50 chance at ${km(50)} km (straight line).${stops}`);
 };
 calculator.onerror = () => setStatus("Your browser can't run the calculator. Try updating it.", true);
 
@@ -96,6 +138,15 @@ map.on("click", (e) => setStart(e.latlng));
 slider.addEventListener("input", showTime);
 slider.addEventListener("change", draw);
 showTime();
+
+restoreBreaks();
+breaks(); // greys out the menus if breaks were left off
+for (const id of BREAK_FIELDS) {
+  $(id).addEventListener("change", () => {
+    saveBreaks();
+    draw();
+  });
+}
 
 $("search").addEventListener("submit", async (e) => {
   e.preventDefault();

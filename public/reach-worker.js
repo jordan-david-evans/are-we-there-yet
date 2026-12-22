@@ -1,5 +1,5 @@
 // Runs the calculation on a background thread, so the map never freezes.
-import { loadRoads, reach } from "./reach.js";
+import { loadRoads, planBreaks, reach } from "./reach.js";
 
 const roads = fetch("/roads.bin").then((res) => {
   if (!res.ok) throw new Error(`roads.bin: ${res.status}`);
@@ -8,8 +8,9 @@ const roads = fetch("/roads.bin").then((res) => {
 
 onmessage = async ({ data }) => {
   try {
-    const result = reach(await roads, data);
-    postMessage({ id: data.id, rings: result?.rings, furthestKm: result?.furthestKm });
+    const plan = planBreaks(data.minutes, data.breaks);
+    const result = reach(await roads, { ...data, minutes: plan.driving });
+    postMessage({ id: data.id, bands: result?.bands, ...plan });
   } catch (err) {
     console.error(err);
     postMessage({ id: data.id, error: "Couldn't load the road data. Check your connection and reload the page." });

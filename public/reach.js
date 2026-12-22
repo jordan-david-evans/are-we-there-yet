@@ -2,7 +2,7 @@
 //
 //   1. loadRoads()  unpack roads.bin into a graph: junctions (nodes) joined by stretches of road (edges)
 //   2. drive()      Dijkstra's algorithm: the quickest time from the start to every junction
-//   3. outline()    turn "every road reached in time" into a shape to draw
+//   3. outlines()   turn "every road reached in time" into shapes to draw, one per likelihood
 //
 // No browser-only APIs here except in loadRoads, so it can be tested in Node.
 
@@ -171,7 +171,8 @@ const MIN_HOLE = 80; // and fill in roadless gaps smaller than this, or the map 
 const SPREAD_KMH = 30; // how fast the shape "spreads" sideways off a road into the next cell
 
 // Paint the covered roads onto a grid of "seconds left", then trace the line where that hits zero.
-function outline(roads) {
+// Each of `offsets` asks for the same shape with that many fewer seconds to spend.
+function outlines(roads, offsets) {
   let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
   for (let i = 0; i < roads.length; i += 3) {
     west = Math.min(west, roads[i]); east = Math.max(east, roads[i]);
@@ -197,23 +198,24 @@ function outline(roads) {
     }
   }
 
-  const field = road.slice();
+  const near = road.slice();
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const c = y * w + x;
-      for (const n of [c - 1, c + 1, c - w, c + w]) field[c] = Math.max(field[c], road[n] - spread);
-      // Cap it so the traced line sits evenly between cells instead of hugging the outer one.
-      field[c] = Math.min(field[c], spread);
+      for (const n of [c - 1, c + 1, c - w, c + w]) near[c] = Math.max(near[c], road[n] - spread);
     }
   }
 
-  // Outer edges and holes are traced in opposite directions, so their areas have opposite signs.
-  const rings = trace(field, w, h).map((ring) => ({ ring, area: ringArea(ring) }));
-  const biggest = rings.reduce((max, r) => (Math.abs(r.area) > Math.abs(max) ? r.area : max), 0);
-  return rings
-    .filter(({ area }) => Math.abs(area) > (area * biggest > 0 ? MIN_ISLAND : MIN_HOLE))
-    .map(({ ring }) => ring)
-    .map((ring) => ring.map(([x, y]) => [y0 + y * dLat, x0 + x * dLon])); // [lat, lon] for Leaflet
+  return offsets.map((offset) => {
+    // Clamp it so the traced line sits evenly between cells instead of hugging one of them.
+    const field = near.map((left) => Math.max(-spread, Math.min(spread, left - offset)));
+    // Outer edges and holes are traced in opposite directions, so their areas have opposite signs.
+    const rings = trace(field, w, h).map((ring) => ({ ring, area: ringArea(ring) }));
+    const biggest = rings.reduce((max, r) => (Math.abs(r.area) > Math.abs(max) ? r.area : max), 0);
+    return rings
+      .filter(({ area }) => Math.abs(area) > (area * biggest > 0 ? MIN_ISLAND : MIN_HOLE))
+      .map(({ ring }) => ring.map(([x, y]) => [y0 + y * dLat, x0 + x * dLon])); // [lat, lon] for Leaflet
+  });
 }
 
 // "Marching squares": look at each 2x2 block of cells and draw the bit of boundary that crosses it.
@@ -268,19 +270,66 @@ function ringArea(ring) {
   return sum / 2;
 }
 
+// How much of a trip is spent driving, if you stop for `length` minutes after every `every` minutes
+// at the wheel. Stops don't change which road is quickest, so this can be settled before the search.
+export function planBreaks(tripMinutes, breaks) {
+  if (!breaks) return { driving: tripMinutes, stops: 0 };
+  const { length, every } = breaks;
+  const cycle = every + length;
+  const fullCycles = Math.floor(tripMinutes / cycle);
+  // The leftover may run into the next break, which adds no distance: hence the min().
+  const driving = fullCycles * every + Math.min(tripMinutes % cycle, every);
+  // A stop only counts if you drive on afterwards.
+  return { driving, stops: Math.max(0, Math.ceil(driving / every) - 1) };
+}
+
+// Real drives don't match an estimate exactly. We treat "real time / estimated time" as a bell curve
+// (on a log scale, so half as fast is as odd as twice as fast) with these two settings:
+const TYPICAL = 1.05; // a judgement call: allow 5% for queues, lights and parking
+const VARIATION = 0.16; // 0.12 measured against Valhalla, combined with 0.10 assumed for day-to-day delays
+
+// Chances to draw, with how many standard deviations of bad luck each one can absorb.
+const CHANCES = [
+  [95, 1.645], [90, 1.282], [80, 0.842], [70, 0.524], [60, 0.253], [50, 0],
+  [40, -0.253], [30, -0.524], [20, -0.842], [10, -1.282], [5, -1.645],
+];
+
+// To be 90% sure of arriving within 60 minutes, only count places we estimate at about 47.
+export const estimateFor = (minutes, z) => minutes / (TYPICAL * Math.exp(VARIATION * z));
+
+// Returns one band per chance, likeliest first: { chance, furthestKm, rings }.
+// `minutes` is time at the wheel, so take breaks out first with planBreaks().
 export function reach(g, { lat, lon, minutes }) {
   const start = snap(g, lon, lat);
   if (start.km > MAX_SNAP_KM) return null;
 
-  const limit = minutes * 60;
+  // One search, out to the least likely band. The others are the same roads with less time.
+  const limits = CHANCES.map(([, z]) => estimateFor(minutes, z) * 60);
+  const limit = limits.at(-1);
   const time = drive(g, start, limit);
   const roads = coveredRoads(g, start, time, limit);
+  const offsets = limits.map((l) => limit - l);
+  const rings = outlines(roads, offsets);
 
-  let furthestKm = 0;
-  for (let i = 0; i < roads.length; i += 3) {
-    furthestKm = Math.max(furthestKm, distanceKm(lat, lon, roads[i + 1], roads[i]));
+  const bands = CHANCES.map(([chance], i) => ({
+    chance,
+    furthestKm: furthest(roads, offsets[i], lat, lon),
+    rings: rings[i],
+  }));
+  return { bands, time, limit };
+}
+
+function furthest(roads, offset, lat, lon) {
+  let max = 0;
+  for (let i = 0; i < roads.length; i += 6) {
+    // Read by index: copying each piece out first made day-long trips three times slower.
+    const left1 = roads[i + 2], left2 = roads[i + 5];
+    if (left1 < offset) continue;
+    const lon1 = roads[i], lat1 = roads[i + 1], lon2 = roads[i + 3], lat2 = roads[i + 4];
+    const f = left2 >= offset ? 1 : (left1 - offset) / (left1 - left2); // time may run out part-way
+    max = Math.max(max, distanceKm(lat, lon, lat1 + f * (lat2 - lat1), lon1 + f * (lon2 - lon1)));
   }
-  return { rings: outline(roads), furthestKm, time };
+  return max;
 }
 
 function distanceKm(lat1, lon1, lat2, lon2) {

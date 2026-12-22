@@ -25,11 +25,40 @@
     <ul id="results" hidden></ul>
     <button id="locate" type="button" class="link">Use my location</button>
 
-    <label for="time">Driving for <output id="minutes-label" for="time">30 min</output></label>
+    <label for="time">Total trip time: <output id="minutes-label" for="time">30 min</output></label>
     <input id="time" type="range" min="0" step="1">
 
+    <div id="breaks">
+      <label><input id="breaks-on" type="checkbox" checked> Rest breaks</label>
+      <div>
+        <select id="break-length" aria-label="Break length">
+          <option value="5">5 min</option>
+          <option value="10">10 min</option>
+          <option value="15" selected>15 min</option>
+          <option value="20">20 min</option>
+          <option value="30">30 min</option>
+          <option value="45">45 min</option>
+          <option value="60">1 hr</option>
+        </select>
+        every
+        <select id="break-every" aria-label="Driving time between breaks">
+          <option value="60">1 hr</option>
+          <option value="90">1.5 hr</option>
+          <option value="120" selected>2 hr</option>
+          <option value="150">2.5 hr</option>
+          <option value="180">3 hr</option>
+          <option value="240">4 hr</option>
+        </select>
+      </div>
+    </div>
+
     <p id="status" role="status">Search, or click the map to set a start point.</p>
-    <p class="note">Australia only. Estimate from speed limits, without traffic, breaks or ferries.</p>
+    <div id="legend">
+      <strong>Chance of making it</strong>
+      <div class="bar"></div>
+      <div class="ends"><span>Very likely</span><span>50/50</span><span>Unlikely</span></div>
+    </div>
+    <p class="note">Australia only. A rough guide from speed limits and typical delays, not live traffic. No ferries.</p>
   </section>
 
   <script src="/vendor/leaflet.js"></script>

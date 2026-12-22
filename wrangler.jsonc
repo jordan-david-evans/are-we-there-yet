@@ -6,5 +6,7 @@
   "compatibility_date": "2026-12-01",
   // Files in public/ are served directly; anything else (i.e. /api/*) runs the Worker.
   "assets": { "directory": "./public" },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Lets Cloudflare build a preview site for each pull request. Required, even when empty.
+  "previews": {}
 }
