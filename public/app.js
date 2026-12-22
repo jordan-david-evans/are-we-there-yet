@@ -78,6 +78,7 @@ function fit(bounds) {
   const panel = $("panel").getBoundingClientRect();
   const phone = panel.width >= innerWidth;
   map.fitBounds(bounds, {
+    animate: false, // Leaflet drops a zoom that arrives while another is still animating
     paddingTopLeft: [phone ? 20 : panel.right + 20, 20],
     paddingBottomRight: [20, phone ? panel.height + 20 : 20],
   });
