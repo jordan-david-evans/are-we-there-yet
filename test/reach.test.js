@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { loadRoads, reach } from "../public/reach.js";
+import { loadRoads, planBreaks, reach } from "../public/reach.js";
 
 const g = await loadRoads(new Response(readFileSync(new URL("../public/roads.bin", import.meta.url))));
 const from = (lat, lon, minutes) => reach(g, { lat, lon, minutes });
@@ -32,4 +32,16 @@ test("you can't drive to Tasmania, and the ocean has no roads", () => {
   const { rings } = from(-37.8136, 144.9631, 1440);
   assert.ok(rings.flat().every(([lat]) => lat > -39.5));
   assert.equal(from(-30, 165, 60), null);
+});
+
+test("breaks come out of driving time", () => {
+  const plan = (trip, length = 15, every = 120) => Object.values(planBreaks(trip, { length, every }));
+  assert.deepEqual(plan(60), [60, 0]); // too short to need one
+  assert.deepEqual(plan(120), [120, 0]); // arrive just as one falls due
+  assert.deepEqual(plan(130), [120, 0]); // time runs out during the break: no extra distance
+  assert.deepEqual(plan(150), [135, 1]);
+  assert.deepEqual(plan(270), [240, 1]); // the second break would be at the very end
+  assert.deepEqual(plan(480), [435, 3]);
+  assert.deepEqual(plan(480, 30, 60), [330, 5]);
+  assert.deepEqual(Object.values(planBreaks(480, null)), [480, 0]);
 });

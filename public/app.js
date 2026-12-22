@@ -26,6 +26,28 @@ const showTime = () => {
   slider.setAttribute("aria-valuetext", format(minutes()));
 };
 
+// null when breaks are switched off
+function breaks() {
+  const on = $("breaks-on").checked;
+  $("break-length").disabled = $("break-every").disabled = !on;
+  return on ? { length: Number($("break-length").value), every: Number($("break-every").value) } : null;
+}
+
+// Remember the break settings for next time. Storage can be blocked, so it's never relied on.
+const BREAK_FIELDS = ["breaks-on", "break-length", "break-every"];
+function saveBreaks() {
+  try { localStorage.setItem("breaks", JSON.stringify({ on: $("breaks-on").checked, ...breaks() })); } catch {}
+}
+function restoreBreaks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("breaks"));
+    if (!saved) return;
+    $("breaks-on").checked = saved.on;
+    if (saved.length) $("break-length").value = saved.length;
+    if (saved.every) $("break-every").value = saved.every;
+  } catch {}
+}
+
 function setStatus(text, isError = false) {
   $("status").textContent = text;
   $("status").classList.toggle("error", isError);
@@ -54,7 +76,7 @@ function draw() {
   const { lat, lng } = marker.getLatLng().wrap();
   area?.remove();
   setStatus(roadsReady ? "Working it out…" : "Loading Australia's roads (6.5 MB, first time only)…");
-  calculator.postMessage({ id: ++latest, lat, lon: lng, minutes: minutes() });
+  calculator.postMessage({ id: ++latest, lat, lon: lng, minutes: minutes(), breaks: breaks() });
 }
 
 calculator.onmessage = ({ data }) => {
@@ -69,7 +91,10 @@ calculator.onmessage = ({ data }) => {
     interactive: false, // let clicks inside the area reach the map
   }).addTo(map);
   fit(area.getBounds());
-  setStatus(`In ${format(minutes())} you could get up to ${Math.round(data.furthestKm)} km away, in a straight line.`);
+  const stops = data.stops
+    ? ` That's ${format(data.driving)} of driving and ${data.stops} ${data.stops === 1 ? "break" : "breaks"}.`
+    : "";
+  setStatus(`In ${format(minutes())} you could get up to ${Math.round(data.furthestKm)} km away, in a straight line.${stops}`);
 };
 calculator.onerror = () => setStatus("Your browser can't run the calculator. Try updating it.", true);
 
@@ -96,6 +121,15 @@ map.on("click", (e) => setStart(e.latlng));
 slider.addEventListener("input", showTime);
 slider.addEventListener("change", draw);
 showTime();
+
+restoreBreaks();
+breaks(); // greys out the menus if breaks were left off
+for (const id of BREAK_FIELDS) {
+  $(id).addEventListener("change", () => {
+    saveBreaks();
+    draw();
+  });
+}
 
 $("search").addEventListener("submit", async (e) => {
   e.preventDefault();

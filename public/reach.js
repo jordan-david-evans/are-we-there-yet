@@ -268,6 +268,19 @@ function ringArea(ring) {
   return sum / 2;
 }
 
+// How much of a trip is spent driving, if you stop for `length` minutes after every `every` minutes
+// at the wheel. Stops don't change which road is quickest, so this can be settled before the search.
+export function planBreaks(tripMinutes, breaks) {
+  if (!breaks) return { driving: tripMinutes, stops: 0 };
+  const { length, every } = breaks;
+  const cycle = every + length;
+  const fullCycles = Math.floor(tripMinutes / cycle);
+  // The leftover may run into the next break, which adds no distance: hence the min().
+  const driving = fullCycles * every + Math.min(tripMinutes % cycle, every);
+  // A stop only counts if you drive on afterwards.
+  return { driving, stops: Math.max(0, Math.ceil(driving / every) - 1) };
+}
+
 export function reach(g, { lat, lon, minutes }) {
   const start = snap(g, lon, lat);
   if (start.km > MAX_SNAP_KM) return null;

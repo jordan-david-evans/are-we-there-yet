@@ -25,6 +25,11 @@ button:hover { background: #084d9b; }
 #results button:hover { background: #eef4fc; }
 #status { min-height: 1.4em; margin: 12px 0 6px; }
 #status.error { color: #b3261e; }
+#breaks { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 10px; }
+#breaks label { margin: 0; }
+#breaks input { width: 18px; height: 18px; margin: 0 4px 0 0; vertical-align: -3px; accent-color: #0b63c5; }
+select { padding: 6px 4px; font: inherit; color: inherit; background: #fff; border: 1px solid #8a94a3; border-radius: 6px; }
+select:disabled { opacity: .5; }
 .note { margin: 0; font-size: .82rem; color: #576272; }
 :focus-visible { outline: 3px solid #f2a900; outline-offset: 2px; }
 
