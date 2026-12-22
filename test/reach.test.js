@@ -1,36 +1,49 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { loadRoads, planBreaks, reach } from "../public/reach.js";
+import { estimateFor, loadRoads, planBreaks, reach } from "../public/reach.js";
 
 const g = await loadRoads(new Response(readFileSync(new URL("../public/roads.bin", import.meta.url))));
 const from = (lat, lon, minutes) => reach(g, { lat, lon, minutes });
 const BRISBANE = [-27.4698, 153.0251];
+const km = (result, chance) => result.bands.find((b) => b.chance === chance).furthestKm;
 
 test("an hour from Brisbane goes a believable distance", () => {
-  const { furthestKm, rings } = from(...BRISBANE, 60);
-  assert.ok(furthestKm > 55 && furthestKm < 110, `${furthestKm} km`);
-  assert.ok(rings.length > 0 && rings.every((r) => r.length > 3));
+  const result = from(...BRISBANE, 60);
+  assert.ok(km(result, 50) > 50 && km(result, 50) < 100, `${km(result, 50)} km`);
+  for (const { rings } of result.bands) assert.ok(rings.length > 0 && rings.every((r) => r.length > 3));
+});
+
+test("places further away are never more likely", () => {
+  for (const minutes of [5, 60, 480]) {
+    const distances = from(...BRISBANE, minutes).bands.map((b) => b.furthestKm);
+    assert.deepEqual(distances, distances.toSorted((a, b) => a - b));
+  }
+});
+
+test("a safer chance leaves more slack", () => {
+  assert.ok(Math.abs(estimateFor(60, 0) - 60 / 1.05) < 1e-9); // 50/50: only the typical delay
+  assert.ok(estimateFor(60, 1.282) > 46 && estimateFor(60, 1.282) < 47); // 90%
 });
 
 test("more time always reaches further, well past an hour", () => {
-  const km = [5, 30, 60, 120, 600].map((m) => from(...BRISBANE, m).furthestKm);
-  assert.deepEqual(km, km.toSorted((a, b) => a - b));
-  assert.ok(km.at(-1) > 600);
+  const distances = [5, 30, 60, 120, 600].map((m) => km(from(...BRISBANE, m), 50));
+  assert.deepEqual(distances, distances.toSorted((a, b) => a - b));
+  assert.ok(distances.at(-1) > 600);
 });
 
 test("the quickest time never beats any single road (Dijkstra's guarantee)", () => {
-  const { time } = from(...BRISBANE, 120);
+  const { time, limit } = from(...BRISBANE, 120);
   for (let e = 0; e < g.a.length; e++) {
     const [a, b] = [time[g.a[e]], time[g.b[e]]];
-    if (a + g.forward[e] <= 7200) assert.ok(b <= a + g.forward[e] + 1e-6);
-    if (b + g.back[e] <= 7200) assert.ok(a <= b + g.back[e] + 1e-6);
+    if (a + g.forward[e] <= limit) assert.ok(b <= a + g.forward[e] + 1e-6);
+    if (b + g.back[e] <= limit) assert.ok(a <= b + g.back[e] + 1e-6);
   }
 });
 
 test("you can't drive to Tasmania, and the ocean has no roads", () => {
-  const { rings } = from(-37.8136, 144.9631, 1440);
-  assert.ok(rings.flat().every(([lat]) => lat > -39.5));
+  const { bands } = from(-37.8136, 144.9631, 1440);
+  assert.ok(bands.at(-1).rings.flat().every(([lat]) => lat > -39.5));
   assert.equal(from(-30, 165, 60), null);
 });
 

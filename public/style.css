@@ -30,6 +30,9 @@ button:hover { background: #084d9b; }
 #breaks input { width: 18px; height: 18px; margin: 0 4px 0 0; vertical-align: -3px; accent-color: #0b63c5; }
 select { padding: 6px 4px; font: inherit; color: inherit; background: #fff; border: 1px solid #8a94a3; border-radius: 6px; }
 select:disabled { opacity: .5; }
+#legend { margin: 0 0 10px; font-size: .82rem; }
+#legend .bar { height: 12px; margin: 5px 0 3px; border-radius: 3px; background: linear-gradient(to right, rgb(59 15 112 / .62), rgb(226 208 245 / .62)); }
+#legend .ends { display: flex; justify-content: space-between; }
 .note { margin: 0; font-size: .82rem; color: #576272; }
 :focus-visible { outline: 3px solid #f2a900; outline-offset: 2px; }
 

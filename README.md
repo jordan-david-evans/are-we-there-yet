@@ -37,6 +37,10 @@ The shaded area is an *isochrone*: everywhere reachable within the same time.
 
 On by default: 15 minutes after every 2 hours of driving. Change or switch them off in the panel, and the browser remembers. Breaks are taken out of the trip time before the calculation (`planBreaks()` in `public/reach.js`), so an 8 hour trip becomes 7 hr 15 min of driving.
 
+## Chance of making it
+
+The shading runs from very likely (dark) to unlikely (pale). A place's chance is the odds that the real drive fits in the time you have after breaks. It assumes real drives typically take 5% longer than the estimate and vary by about 16% (one standard deviation). Of that variation, 12% was measured against the Valhalla routing engine and the rest is an assumed allowance for daily delays, so **treat it as a rough guide, not a forecast**. It doesn't know the time of day. Adjust `TYPICAL` and `VARIATION` in `public/reach.js`.
+
 ## Updating the roads
 
 ```bash

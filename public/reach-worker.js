@@ -10,7 +10,7 @@ onmessage = async ({ data }) => {
   try {
     const plan = planBreaks(data.minutes, data.breaks);
     const result = reach(await roads, { ...data, minutes: plan.driving });
-    postMessage({ id: data.id, rings: result?.rings, furthestKm: result?.furthestKm, ...plan });
+    postMessage({ id: data.id, bands: result?.bands, ...plan });
   } catch (err) {
     console.error(err);
     postMessage({ id: data.id, error: "Couldn't load the road data. Check your connection and reload the page." });
